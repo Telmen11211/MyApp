@@ -1,4 +1,6 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import * as ImagePicker from 'expo-image-picker';
+import { Image } from 'expo-image';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 import { useActivity } from '@/features/activity/activity-context';
 import {
@@ -6,10 +8,32 @@ import {
 } from '@/features/activity/firebase-auth';
 import { Palette } from '@/features/activity/appearance';
 import { Button, PageTitle, Screen, useStyles, useUI } from '@/features/activity/ui';
+import { uploadFirebaseAvatar } from '@/features/activity/firebase-avatar';
+import { saveFirebaseProgress, watchFirebaseProgress, type ProgressSummary } from '@/features/activity/firebase-progress';
+import { completedEntries } from '@/features/activity/model';
 export default function ProfileScreen() {
   const { palette, s } = useUI();
   const styles = useStyles(makeStyles);
-  const { account, signIn, signOut, updateAccount } = useActivity();
+  const { account, signIn, signOut, updateAccount, store, totalPoints } = useActivity();
+  const [cloudProgress, setCloudProgress] = useState<ProgressSummary | null>(null);
+  const [cloudError, setCloudError] = useState('');
+  const [cloudRetry, setCloudRetry] = useState(0);
+  const accountId = account?.id;
+  useEffect(() => {
+    let alive = true;
+    let unsubscribe: (() => void) | undefined;
+    void Promise.resolve().then(() => {
+      if (!alive) return;
+      setCloudProgress(null); setCloudError('');
+      if (!accountId) return;
+      unsubscribe = watchFirebaseProgress(value => { if (alive) setCloudProgress(value); }, () => {
+        if (alive) setCloudError('Үүлэн ахицыг уншиж чадсангүй. Холболтоо шалгаад дахин оролдоорой.');
+      });
+    }).catch(error => {
+      if (alive) setCloudError(error instanceof Error ? error.message : 'Үүлэн ахицыг уншиж чадсангүй.');
+    });
+    return () => { alive = false; unsubscribe?.(); };
+  }, [accountId, cloudRetry]);
   const [registering, setRegistering] = useState(false);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -18,6 +42,30 @@ export default function ProfileScreen() {
   const [busy, setBusy] = useState(false);
   const pending = useRef(false);
   const [profileName, setProfileName] = useState(account?.name ?? '');
+  const uploadPhoto = async () => {
+    if (pending.current) return;
+    pending.current = true; setBusy(true); setMessage('');
+    try {
+      const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: true, aspect: [1, 1], quality: 0.7 });
+      if (result.canceled) return;
+      const user = await uploadFirebaseAvatar(result.assets[0].uri);
+      updateAccount(user);
+      setMessage('Профайлын зураг хадгалагдлаа.');
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : 'Зураг хадгалж чадсангүй.');
+    } finally { pending.current = false; setBusy(false); }
+  };
+  const syncProgress = async () => {
+    if (pending.current) return;
+    pending.current = true; setBusy(true); setMessage('');
+    try {
+      await saveFirebaseProgress({ totalPoints, completedCount: Object.values(store.logs).flatMap(completedEntries).length, habitCount: store.habits.filter(h => !h.archived).length });
+      setCloudRetry(value => value + 1);
+      setMessage('Энэ төхөөрөмжийн ахицыг үүлэнд хадгаллаа.');
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : 'Ахиц хадгалж чадсангүй.');
+    } finally { pending.current = false; setBusy(false); }
+  };
   const submit = async () => {
     if (pending.current) return;
     pending.current = true; setBusy(true); setMessage('');
@@ -85,9 +133,19 @@ export default function ProfileScreen() {
   };
   return <Screen>
     <PageTitle title="Аккаунт" />
-    {account ? <View style={s.card}><Text style={s.sectionTitle}>{account.name}</Text><Text style={s.body}>{account.email}</Text><Text style={s.caption}>Амжилттай нэвтэрсэн</Text><TextInput accessibilityLabel="Профайлын нэр" value={profileName} onChangeText={setProfileName} maxLength={24} editable={!busy} style={styles.input} />
+    {account ? <View style={s.card}>
+      {account.photoURL ? <Image source={{ uri: account.photoURL }} accessibilityLabel="Профайлын зураг" style={styles.avatar} contentFit="cover" /> : <View style={styles.avatar}><Text style={styles.initial}>{account.name.slice(0, 1)}</Text></View>}
+      <Text style={s.sectionTitle}>{account.name}</Text><Text style={s.body}>{account.email}</Text><Text style={s.caption}>Амжилттай нэвтэрсэн</Text>
+      <Button label="Профайлын зураг солих" secondary disabled={busy} onPress={uploadPhoto} />
+      <TextInput accessibilityLabel="Профайлын нэр" value={profileName} onChangeText={setProfileName} maxLength={24} editable={!busy} style={styles.input} />
       <Button label={busy ? 'Түр хүлээнэ үү…' : 'Нэр хадгалах'} disabled={busy || !profileName.trim() || profileName.trim() === account.name} onPress={() => { void profileRequest('PATCH'); }} />
       <Button label="Мэдээлэл шинэчлэх" secondary disabled={busy} onPress={() => { void profileRequest('GET'); }} />
+      <Text style={s.sectionTitle}>Үүлэн ахиц</Text>
+      <Text style={s.caption}>Энэ төхөөрөмжийн оноо, гүйцэтгэлийн хураангуйг үүлэнд хадгална. Дадлын дэлгэрэнгүй түүх төхөөрөмж дээр үлдэнэ.</Text>
+      {cloudProgress ? <Text style={s.body}>{cloudProgress.totalPoints} оноо · {cloudProgress.completedCount} гүйцэтгэл · {cloudProgress.habitCount} дадал</Text> : <Text style={s.caption}>Үүлэнд хадгалсан ахиц алга.</Text>}
+      {!!cloudError && <Text accessibilityRole="alert" style={s.caption}>{cloudError}</Text>}
+      <Button label={busy ? 'Түр хүлээнэ үү…' : 'Ахиц үүлэнд хадгалах'} secondary disabled={busy} onPress={syncProgress} />
+      {!!cloudError && <Button label="Үүлэн ахиц дахин унших" secondary disabled={busy} onPress={() => setCloudRetry(value => value + 1)} />}
       <Button label="Гарах" secondary disabled={busy} onPress={logout} /></View> : <View style={s.card}>
       <Text style={s.sectionTitle}>{registering ? 'Бүртгүүлэх' : 'Нэвтрэх'}</Text>
       {registering && <TextInput accessibilityLabel="Нэр" placeholder="Нэр" placeholderTextColor={palette.muted} style={styles.input} value={name} onChangeText={setName} maxLength={24} editable={!busy} />}

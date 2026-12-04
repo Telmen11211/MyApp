@@ -1,6 +1,7 @@
 # Dayly on Expo Go
 
-The Expo app uses the Firebase JavaScript SDK for Authentication and Firestore Lite. Start Expo with `npm start` and open the
+The Expo app uses four Firebase services through the JavaScript SDK: **Authentication,
+Cloud Firestore, Realtime Database, and Cloud Storage**. Start Expo with `npm start` and open the
 project in Expo Go.
 
 1. Enable **Email/Password** in Firebase Console under **Authentication → Sign-in method**.
@@ -19,6 +20,32 @@ project in Expo Go.
 
 The Firebase SDK attaches tokens to authenticated requests and refreshes them.
 Expo Go persists SDK session data in SecureStore. Habit progress stays on the device.
+
+## Profile photos and cloud progress
+
+1. In Firebase Console, create a **Realtime Database** in locked mode. Copy its exact
+   database URL (including its region) into `EXPO_PUBLIC_FIREBASE_DATABASE_URL` in `.env.local`.
+2. Merge [database.rules.json](firebase/database.rules.json) into your Realtime Database
+   rules and publish. Each signed-in user can read/write only their own `users/{uid}/progress`.
+3. Enable **Storage**, creating a bucket in the same Firebase project. Complete any billing
+   setup requested by the Console. Set `EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET` to its exact
+   bucket name, without `gs://` (for example, `your-project.firebasestorage.app`).
+4. Merge [storage.rules](firebase/storage.rules) into Storage rules and publish.
+   Existing broad access rules must not override these user-specific restrictions.
+5. Restart Expo after changing environment variables. Sign in and open **Аккаунт**.
+   Use **Профайлын зураг солих** to choose and upload an image up to 5 MB. The download
+   URL is saved to the user's Auth profile. Treat this tokenized URL as shareable: anyone
+   who has it can view the photo.
+6. Complete a habit, then select **Ахиц үүлэнд хадгалах**. This explicitly replaces the
+   cloud summary with this device's total points, completed entries and active habit count.
+   The profile subscribes to Realtime Database updates and displays the saved summary live.
+   Detailed habit history remains local; this is a summary, not a history backup or merge.
+
+The code does not create cloud resources or publish security rules automatically.
+Verify both actions with your Firebase account after completing the Console setup.
+
+References: [Expo Firebase guide](https://docs.expo.dev/guides/using-firebase/),
+[Expo SDK 58 ImagePicker](https://docs.expo.dev/versions/v58.0.0/sdk/imagepicker/).
 
 ## Publish the public habit suggestions
 

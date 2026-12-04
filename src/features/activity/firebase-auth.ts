@@ -3,7 +3,7 @@ import {
 } from 'firebase/auth';
 import { getFirebaseAuth } from './firebase-auth-instance';
 
-export type Account = { id: string; name: string; email: string };
+export type Account = { id: string; name: string; email: string; photoURL?: string };
 type Credentials = { email: string; password: string; name?: string };
 
 export class FirebaseAuthError extends Error {
@@ -43,7 +43,7 @@ function firebaseError(error: unknown) {
 
 function profile(user: User): Account {
   if (!user.email) throw new Error('Firebase профайлын хариу буруу байна.');
-  return { id: user.uid, email: user.email, name: user.displayName?.trim() || user.email.split('@')[0].slice(0, 24) };
+  return { id: user.uid, email: user.email, name: user.displayName?.trim() || user.email.split('@')[0].slice(0, 24), ...(user.photoURL ? { photoURL: user.photoURL } : {}) };
 }
 
 function validatedName(name?: string) {

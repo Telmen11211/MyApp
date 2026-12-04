@@ -1,0 +1,18 @@
+{
+  "rules": {
+    "users": {
+      "$uid": {
+        "progress": {
+          ".read": "auth != null && auth.uid === $uid",
+          ".write": "auth != null && auth.uid === $uid",
+          ".validate": "newData.hasChildren(['totalPoints', 'completedCount', 'habitCount', 'updatedAt'])",
+          "totalPoints": { ".validate": "newData.isNumber() && newData.val() >= 0" },
+          "completedCount": { ".validate": "newData.isNumber() && newData.val() >= 0" },
+          "habitCount": { ".validate": "newData.isNumber() && newData.val() >= 0" },
+          "updatedAt": { ".validate": "newData.isNumber() && newData.val() <= now" },
+          "$other": { ".validate": false }
+        }
+      }
+    }
+  }
+}
