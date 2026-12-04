@@ -1,3 +1,4 @@
+import { BackButton } from '@/components/back-button';
 import { Palette } from '@/features/activity/appearance';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -14,6 +15,7 @@ export default function ExploreScreen() {
   const [editor, setEditor] = useState<Challenge | 'new' | null>(null);
   const visible = challenges.filter(h => (category === 'Бүгд' || h.category === category) && h.title.toLowerCase().includes(query.trim().toLowerCase()));
   return <Screen>
+    <BackButton />
     <PageTitle title="Дадлын санаанууд" />
     <Button label="Өөрийн дадал үүсгэх" onPress={() => setEditor('new')} />
     <TextInput accessibilityLabel="Дадлын санаа хайх" value={query} onChangeText={setQuery} placeholder="Дадлын санаа хайх…" placeholderTextColor={palette.muted} style={styles.input} />

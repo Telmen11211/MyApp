@@ -4,12 +4,16 @@ import { ActivityIndicator, AppState, Pressable, Text, View } from 'react-native
 import { checkpointTimers, suspendTimers, completedEntries, dateKey, decodeStore, Habit, initialStore, isDue, isTimedHabit, logAmount, planDay, Store, TimerAction, updateTimer } from './model';
 import { useAppearance } from './appearance';
 import { syncReminders } from './reminders';
+import { endFirebaseSession, restoreFirebaseAccount, type Account } from './firebase-auth';
+import { bundledHabits, fetchFirebaseHabits } from './firebase-habits';
 export { challenges } from './model';
 export type { Category, Challenge } from './model';
 const KEY = 'dayly.store.v1';
 type ActivityState = {
+  account: Account | null; updateAccount: (account: Account) => void; signIn: (user: Account) => Promise<void>; signOut: () => Promise<void>;
   store: Store; day: string; habits: Habit[]; daily: Habit[]; completed: string[];
   points: number; totalPoints: number; name: string; error: string;
+  suggestions: Habit[]; apiStatus: 'loading' | 'success' | 'error'; refreshHabits: () => void;
   setName: (name: string) => void; createDemoAccount: (name: string, email: string) => void; setDemoSignedIn: (value: boolean) => void;
   changeAmount: (habit: Habit, delta: number) => void; saveHabit: (habit: Habit) => void;
   timerAction: (habit: Habit, action: TimerAction) => void;
@@ -18,22 +22,57 @@ type ActivityState = {
 const ActivityContext = createContext<ActivityState | null>(null);
 export function ActivityProvider({ children }: PropsWithChildren) {
   const { palette } = useAppearance();
+  const [account, setAccount] = useState<Account | null>(null);
+  const guest = useRef<Store | null>(null);
   const [store, setStore] = useState<Store>(initialStore);
   const [day, setDay] = useState(dateKey);
   const [ready, setReady] = useState(false);
   const [loadError, setLoadError] = useState(false);
   const [error, setError] = useState('');
   const [retry, setRetry] = useState(0);
+  const [apiStatus, setApiStatus] = useState<'loading' | 'success' | 'error'>('loading');
+  const [suggestions, setSuggestions] = useState<Habit[]>([]);
+  const [apiRetry, setApiRetry] = useState(0);
   const writes = useRef(Promise.resolve());
   const notifications = useRef(Promise.resolve());
   useEffect(() => {
     let alive = true;
-    AsyncStorage.getItem(KEY).then(raw => {
+    const load = async () => {
+      const raw = await AsyncStorage.getItem(KEY);
       const saved = raw ? decodeStore(raw) : initialStore();
-      if (alive) { setStore(planDay(suspendTimers(saved), dateKey())); setReady(true); setLoadError(false); }
-    }).catch(() => { if (alive) setLoadError(true); });
+      let next = saved;
+      const user = await restoreFirebaseAccount();
+      if (user) {
+        const personal = await AsyncStorage.getItem(`${KEY}.user.${user.id}`);
+        next = { ...(personal ? decodeStore(personal) : { ...initialStore(), habits: [], logs: {} }), name: user.name };
+      }
+      if (alive) {
+        guest.current = user ? saved : null;
+        setAccount(user);
+        setStore(planDay(suspendTimers(next), dateKey())); setReady(true); setLoadError(false);
+      }
+    };
+    void load().catch(() => { if (alive) setLoadError(true); });
     return () => { alive = false; };
   }, [retry]);
+  useEffect(() => {
+    if (!ready) return;
+    const controller = new AbortController();
+    const load = async () => {
+      try {
+        const incoming = await fetchFirebaseHabits(apiRetry, controller.signal);
+        if (controller.signal.aborted) return;
+        setSuggestions(incoming);
+        setApiStatus('success');
+      } catch {
+        if (controller.signal.aborted) return;
+        setSuggestions(bundledHabits(apiRetry));
+        setApiStatus('error');
+      }
+    };
+    void load();
+    return () => controller.abort();
+  }, [ready, apiRetry]);
   useEffect(() => {
     const refresh = () => { const current = dateKey(); setDay(current); setStore(old => planDay(old, current)); };
     const timer = setInterval(() => { refresh(); if (AppState.currentState === 'active') setStore(old => checkpointTimers(old)); }, 5_000);
@@ -43,11 +82,12 @@ export function ActivityProvider({ children }: PropsWithChildren) {
   useEffect(() => {
     if (!ready) return;
     const raw = JSON.stringify(store);
+    const storageKey = account ? `${KEY}.user.${account.id}` : KEY;
     writes.current = writes.current.then(async () => {
-      try { await AsyncStorage.setItem(KEY, raw); setError(''); }
+      try { await AsyncStorage.setItem(storageKey, raw); setError(''); }
       catch { setError('Хадгалж чадсангүй. Доорх товчоор дахин оролдоорой.'); }
     });
-  }, [store, ready]);
+  }, [store, ready, account]);
   useEffect(() => {
     if (!ready) return;
     notifications.current = notifications.current.then(() => syncReminders(store.habits)).catch(() => {
@@ -64,9 +104,21 @@ export function ActivityProvider({ children }: PropsWithChildren) {
   const entries = completedEntries(store.logs[day]);
   const allEntries = Object.values(store.logs).flatMap(completedEntries);
   if (!ready) return <View style={{ flex: 1, backgroundColor: palette.bg, alignItems: 'center', justifyContent: 'center', gap: 20, padding: 30 }}>
-    {loadError ? <><Text style={{ color: palette.text, textAlign: 'center' }}>Хадгалсан мэдээллийг нээж чадсангүй. Түүхийг хамгаалахын тулд мэдээллийг дарж бичээгүй.</Text><Pressable accessibilityRole="button" onPress={() => setRetry(n => n + 1)} style={{ padding: 20 }}><Text style={{ color: palette.accent }}>Дахин оролдох</Text></Pressable></> : <ActivityIndicator color={palette.accent} />}
+    {loadError ? <><Text style={{ color: palette.text, textAlign: 'center' }}>Мэдээлэл эсвэл нэвтрэлтийг сэргээж чадсангүй. Интернэт холболтоо шалгаад дахин оролдоорой.</Text><Pressable accessibilityRole="button" onPress={() => setRetry(n => n + 1)} style={{ padding: 20 }}><Text style={{ color: palette.accent }}>Дахин оролдох</Text></Pressable></> : <ActivityIndicator color={palette.accent} />}
   </View>;
   return <ActivityContext.Provider value={{
+    account,
+    updateAccount: user => { if (user.id !== account?.id) return; setAccount(user); setStore(old => ({ ...old, name: user.name })); },
+    signIn: async (user) => {
+      await writes.current;
+      const raw = await AsyncStorage.getItem(`${KEY}.user.${user.id}`);
+      const personal = raw ? decodeStore(raw) : { ...initialStore(), habits: [], logs: {} };
+      guest.current = store;
+      setAccount(user);
+      setStore(planDay({ ...suspendTimers(personal), name: user.name, demoAccount: { email: user.email, createdAt: new Date().toISOString() }, demoSignedIn: true }, dateKey()));
+    },
+    signOut: async () => { await endFirebaseSession(); setAccount(null); setStore(guest.current ?? initialStore()); guest.current = null; },
+    suggestions, apiStatus, refreshHabits: () => { setApiStatus('loading'); setApiRetry(n => n + 1); },
     store, habits, day, daily: habits.filter(h => isDue(h, day)), completed, error,
     points: entries.reduce((sum, e) => sum + e.habit.points, 0),
     totalPoints: allEntries.reduce((sum, e) => sum + e.habit.points, 0), name: store.name,

@@ -1,3 +1,4 @@
+import { BackButton } from '@/components/back-button';
 import { Palette } from '@/features/activity/appearance';
 import { useState } from 'react';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -6,11 +7,12 @@ import { useActivity } from '@/features/activity/activity-context';
 import { completedEntries, dateKey, formatDuration, parseDate } from '@/features/activity/model';
 import { useUI, useStyles, Button, Icon, PageTitle, Screen } from '@/features/activity/ui';
 export default function HistoryScreen() {
-  const { day, store } = useActivity();
+  const { day, store, account } = useActivity();
   const { palette, s } = useUI();
   const params = useLocalSearchParams<{ date?: string }>();
   const requested = typeof params.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(params.date) && !Number.isNaN(parseDate(params.date).getTime()) ? params.date : day;
-  if (!store.demoAccount || !store.demoSignedIn) return <Screen>
+  if (!account) return <Screen>
+    <BackButton />
     <PageTitle title="Дадлын түүх" />
     <View style={[s.card, { alignItems: 'center' }]}>
       <Icon name="profile" size={40} color={palette.accent} />
@@ -35,6 +37,7 @@ function HistoryContent({ requested }: { requested: string }) {
   const records = Object.entries(store.logs).sort(([a],[b]) => b.localeCompare(a)).filter(([key]) => all || query.trim() || key === selected).flatMap(([key,log]) => completedEntries(log).filter(e => e.habit.title.toLowerCase().includes(query.trim().toLowerCase())).sort((a,b) => (b.completedAt ?? '').localeCompare(a.completedAt ?? '')).map(e => ({ key, entry: e })));
   const navigateMonth = (delta: number) => { const d = parseDate(`${month}-01`); d.setMonth(d.getMonth()+delta); setMonth(dateKey(d).slice(0,7)); };
   return <Screen>
+    <BackButton />
     <PageTitle title="Дадлын түүх" />
     <View style={s.card}>
       <View style={s.between}><Pressable accessibilityRole="button" accessibilityLabel="Өмнөх сар" onPress={() => navigateMonth(-1)} style={styles.nav}><Text style={s.link}>‹</Text></Pressable><Text style={s.sectionTitle}>{first.getFullYear()} · {first.getMonth()+1}-р сар</Text><Pressable accessibilityRole="button" accessibilityLabel="Дараагийн сар" onPress={() => navigateMonth(1)} style={styles.nav}><Text style={s.link}>›</Text></Pressable></View>

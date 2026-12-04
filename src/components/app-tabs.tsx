@@ -1,10 +1,11 @@
+import type { ComponentProps } from 'react';
 import { Palette } from '@/features/activity/appearance';
 import { Tabs, TabList, TabTrigger, TabSlot, TabTriggerSlotProps } from 'expo-router/ui';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useUI, useStyles, Icon, IconName } from '@/features/activity/ui';
 
-function TabButton({ isFocused, children, icon, ...props }: TabTriggerSlotProps & { icon: IconName }) {
+function TabButton({ isFocused, children, icon, ...props }: Omit<TabTriggerSlotProps, 'ref'> & { icon: IconName; ref?: ComponentProps<typeof Pressable>['ref'] }) {
   const { palette } = useUI();
   const styles = useStyles(makeStyles);
   return <Pressable {...props} accessibilityRole="tab" accessibilityState={{ selected: isFocused }} style={({ pressed }) => [styles.tab, pressed && { opacity: 0.6 }]}>
@@ -19,9 +20,7 @@ export default function AppTabs() {
     <TabSlot style={{ flex: 1 }} />
     <TabList style={[styles.bar, { paddingBottom: Math.max(insets.bottom, 12) }]}>
       <TabTrigger name="today" href="/" asChild><TabButton icon="home">Өнөөдөр</TabButton></TabTrigger>
-      <TabTrigger name="explore" href="/explore" asChild><TabButton icon="challenge">Санаанууд</TabButton></TabTrigger>
       <TabTrigger name="progress" href="/progress" asChild><TabButton icon="progress">Ахиц</TabButton></TabTrigger>
-      <TabTrigger name="history" href="/history" asChild><TabButton icon="history">Түүх</TabButton></TabTrigger>
       <TabTrigger name="profile" href="/profile" asChild><TabButton icon="profile">Аккаунт</TabButton></TabTrigger>
     </TabList>
   </Tabs>;
