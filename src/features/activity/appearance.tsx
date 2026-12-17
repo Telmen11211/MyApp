@@ -1,16 +1,16 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createContext, PropsWithChildren, useContext, useEffect, useMemo, useRef, useState } from 'react';
 export const darkPalette = {
-  bg: '#1F1F1F', card: '#252A33', line: '#8190A5', text: '#F1F5F9', muted: '#B3C0D2',
-  primary: '#93C5FD', accent: '#93C5FD', onAccent: '#102238', selected: '#203653', selectedBorder: '#7DA8DB',
-  done: '#1B304A', doneBorder: '#7DA8DB', tab: '#22262D', track: '#334155', purple: '#93C5FD', warning: '#FDBA74',
+  bg: '#0F1217', card: '#181D25', line: '#2A313C', text: '#F1F5F9', muted: '#A9B6C8',
+  primary: '#93C5FD', accent: '#93C5FD', onAccent: '#102238', selected: '#1E2F47', selectedBorder: '#7DA8DB',
+  done: '#14243A', doneBorder: '#4B78AA', tab: '#12161C', track: '#273140', purple: '#93C5FD', warning: '#FDBA74',
   primaryTrack: '#4B78AA',
 };
 export type Palette = typeof darkPalette;
 export const lightPalette: Palette = {
-  bg: '#F9FAFB', card: '#FFFFFF', line: '#8190A5', text: '#172033', muted: '#4B5B70',
+  bg: '#F4F6FA', card: '#FFFFFF', line: '#E1E6EE', text: '#172033', muted: '#4B5B70',
   primary: '#1D4ED8', accent: '#1D4ED8', onAccent: '#FFFFFF', selected: '#E7EFFF', selectedBorder: '#476EA8',
-  done: '#EBF2FF', doneBorder: '#476EA8', tab: '#FFFFFF', track: '#DCE5F1', purple: '#1D4ED8', warning: '#9A3412',
+  done: '#EBF2FF', doneBorder: '#9DB6E0', tab: '#FFFFFF', track: '#E3E9F2', purple: '#1D4ED8', warning: '#9A3412',
   primaryTrack: '#173B9E',
 };
 type Appearance = { mode: 'dark' | 'light'; palette: Palette; setMode: (mode: 'dark' | 'light') => void; error: boolean };

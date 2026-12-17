@@ -1,7 +1,7 @@
 import { StyleSheet, Text, View } from 'react-native';
 import { useActivity } from './activity-context';
 import { Palette } from './appearance';
-import { Icon, useStyles, useUI } from './ui';
+import { GlassBackground, Icon, glassAvailable, useStyles, useUI } from './ui';
 export function DailyProgress() {
   const { palette } = useUI();
   const styles = useStyles(makeStyles);
@@ -15,7 +15,8 @@ export function DailyProgress() {
   const remaining = daily.length - done - started;
   const percent = daily.length ? Math.round(done / daily.length * 100) : 0;
   const filled = daily.length ? Math.floor(done / daily.length * 48) : 0;
-  return <View style={styles.card}>
+  return <View style={[styles.card, glassAvailable && { backgroundColor: 'transparent' }]}>
+    <GlassBackground radius={28} tint={palette.primary} />
     <View style={styles.header}><View style={styles.titleRow}><Icon name="progress" light size={18} color={palette.onAccent} /><Text style={styles.title}>ӨДРИЙН ГҮЙЦЭТГЭЛ</Text></View><View style={styles.badge}><Text style={styles.badgeText}>{done}/{daily.length} дадал</Text></View></View>
     <View style={styles.body}>
       <View accessibilityRole="progressbar" accessibilityLabel="Өнөөдрийн дадлын гүйцэтгэл" accessibilityValue={{ min: 0, max: 100, now: percent, text: `${daily.length} дадлаас ${done} биелсэн, ${percent} хувь` }} style={styles.ring}>

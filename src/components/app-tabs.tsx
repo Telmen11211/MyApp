@@ -1,15 +1,16 @@
 import type { ComponentProps } from 'react';
 import { Palette } from '@/features/activity/appearance';
 import { Tabs, TabList, TabTrigger, TabSlot, TabTriggerSlotProps } from 'expo-router/ui';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text } from 'react-native';
+import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useUI, useStyles, Icon, IconName } from '@/features/activity/ui';
 
 function TabButton({ isFocused, children, icon, ...props }: Omit<TabTriggerSlotProps, 'ref'> & { icon: IconName; ref?: ComponentProps<typeof Pressable>['ref'] }) {
   const { palette } = useUI();
   const styles = useStyles(makeStyles);
-  return <Pressable {...props} accessibilityRole="tab" accessibilityState={{ selected: isFocused }} style={({ pressed }) => [styles.tab, pressed && { opacity: 0.6 }]}>
-    <View style={[styles.icon, isFocused && styles.active]}><Icon name={icon} light size={21} color={isFocused ? palette.onAccent : palette.muted} /></View>
+  return <Pressable {...props} accessibilityRole="tab" accessibilityState={{ selected: isFocused }} style={({ pressed }) => [styles.tab, pressed && { opacity: 0.7, transform: [{ scale: 0.95 }] }]}>
+    <Animated.View style={[styles.icon, { backgroundColor: isFocused ? palette.primary : `${palette.primary}00`, width: isFocused ? 60 : 44, transitionProperty: ['backgroundColor', 'width'], transitionDuration: 240 }]}><Icon name={icon} light size={21} color={isFocused ? palette.onAccent : palette.muted} /></Animated.View>
     <Text style={[styles.label, isFocused && { color: palette.accent }]}>{children}</Text>
   </Pressable>;
 }
@@ -30,6 +31,5 @@ const makeStyles = (palette: Palette) => StyleSheet.create({
   bar: { flexDirection: 'row', backgroundColor: palette.tab, borderTopWidth: 1, borderTopColor: palette.line, paddingTop: 11, paddingHorizontal: 12, justifyContent: 'center' },
   tab: { flex: 1, maxWidth: 155, alignItems: 'center', gap: 6, minHeight: 58 },
   icon: { width: 52, height: 32, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
-  active: { backgroundColor: palette.primary },
-  label: { color: palette.muted, fontSize: 10, fontWeight: '600' },
+  label: { color: palette.muted, fontSize: 11, fontWeight: '600' },
 });

@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createContext, PropsWithChildren, useContext, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, AppState, Pressable, Text, View } from 'react-native';
-import { checkpointTimers, suspendTimers, completedEntries, dateKey, decodeStore, Habit, initialStore, isDue, isTimedHabit, logAmount, planDay, Store, TimerAction, updateTimer } from './model';
+import { challenges, checkpointTimers, suspendTimers, completedEntries, dateKey, decodeStore, Habit, initialStore, isDue, isTimedHabit, logAmount, planDay, Store, TimerAction, updateTimer } from './model';
 import { useAppearance } from './appearance';
 import { syncReminders } from './reminders';
 import { endFirebaseSession, restoreFirebaseAccount, type Account } from './firebase-auth';
@@ -9,6 +9,7 @@ import { bundledHabits, fetchFirebaseHabits } from './firebase-habits';
 export { challenges } from './model';
 export type { Category, Challenge } from './model';
 const KEY = 'dayly.store.v1';
+const ONBOARDED = 'dayly.onboarded';
 type ActivityState = {
   account: Account | null; updateAccount: (account: Account) => void; signIn: (user: Account) => Promise<void>; signOut: () => Promise<void>;
   store: Store; day: string; habits: Habit[]; daily: Habit[]; completed: string[];
@@ -18,6 +19,7 @@ type ActivityState = {
   changeAmount: (habit: Habit, delta: number) => void; saveHabit: (habit: Habit) => void;
   timerAction: (habit: Habit, action: TimerAction) => void;
   archiveHabit: (id: string) => void; retrySave: () => void;
+  needsOnboarding: boolean; completeOnboarding: (name: string, habitIds: string[]) => void;
 };
 const ActivityContext = createContext<ActivityState | null>(null);
 export function ActivityProvider({ children }: PropsWithChildren) {
@@ -33,12 +35,16 @@ export function ActivityProvider({ children }: PropsWithChildren) {
   const [apiStatus, setApiStatus] = useState<'loading' | 'success' | 'error'>('loading');
   const [suggestions, setSuggestions] = useState<Habit[]>([]);
   const [apiRetry, setApiRetry] = useState(0);
+  const [needsOnboarding, setNeedsOnboarding] = useState(false);
   const writes = useRef(Promise.resolve());
   const notifications = useRef(Promise.resolve());
   useEffect(() => {
     let alive = true;
     const load = async () => {
       const raw = await AsyncStorage.getItem(KEY);
+      // Анх удаа нээж байгаа эсэх: хадгалсан өгөгдөлгүй, эсвэл onboarding дуусаагүй
+      let onboarded = await AsyncStorage.getItem(ONBOARDED);
+      if (!raw && onboarded === null) { onboarded = '0'; await AsyncStorage.setItem(ONBOARDED, '0'); }
       const saved = raw ? decodeStore(raw) : initialStore();
       let next = saved;
       const user = await restoreFirebaseAccount();
@@ -49,6 +55,7 @@ export function ActivityProvider({ children }: PropsWithChildren) {
       if (alive) {
         guest.current = user ? saved : null;
         setAccount(user);
+        setNeedsOnboarding(!user && onboarded === '0');
         setStore(planDay(suspendTimers(next), dateKey())); setReady(true); setLoadError(false);
       }
     };
@@ -128,6 +135,17 @@ export function ActivityProvider({ children }: PropsWithChildren) {
     timerAction: (habit, action) => mutate(old => updateTimer(old, habit, dateKey(), action)),
     changeAmount: (habit, delta) => mutate(old => { if (isTimedHabit(habit)) return old; const entry = old.logs[dateKey()]?.entries[habit.id]; return logAmount(old, habit, dateKey(), habit.target, habit.unit, (entry?.amount ?? 0) + delta); }),
     saveHabit: habit => mutate(old => ({ ...old, habits: old.habits.some(h => h.id === habit.id) ? old.habits.map(h => h.id === habit.id ? habit : h) : [...old.habits, habit] })),
+    needsOnboarding,
+    completeOnboarding: (newName, habitIds) => {
+      const created = dateKey();
+      const chosen: Habit[] = challenges.filter(c => habitIds.includes(c.id)).map(c => ({
+        ...c, days: [0,1,2,3,4,5,6], target: 1, unit: 'удаа', archived: false, created, reminder: '',
+        period: ['walk','stretch','water'].includes(c.id) ? 'Өглөө' : ['read','gratitude'].includes(c.id) ? 'Орой' : 'Өдөр',
+      }));
+      mutate(old => ({ ...old, name: newName.trim() || old.name, habits: chosen }));
+      setNeedsOnboarding(false);
+      void AsyncStorage.setItem(ONBOARDED, '1').catch(() => {});
+    },
     archiveHabit: id => mutate(old => {
       const habit = old.habits.find(h => h.id === id);
       const paused = habit && !habit.archived && old.logs[dateKey()]?.entries[id]?.timer ? updateTimer(old, habit, dateKey(), 'pause') : old;
